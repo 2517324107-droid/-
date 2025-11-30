@@ -1,0 +1,489 @@
+10.20内容
+
+Oracle数据库中的汉字到底占几个字节？取决于系统所选择的字符集。默认是占2个字节，选择字符集不同，可能占3个或者4个字节。
+
+数据库的字符集是什么？nls_characterset, v$nls_parameters  user_tables
+
+ select value from v$nls_parameters where parameter='NLS_CHARACTERSET';
+
+当前的数据库汉字占几个字节？ select lengthb('赵') from dual;
+
+用户管理： 通常由管理员完成。
+
+创建用户： create user username identified by password;
+
+新建一个用户zhao,默认口令为oracle.
+conn sys/oracle11 as sysdba
+create user zhao identified by oracle;
+grant create session,create table,unlimited tablespace to zhao;
+新用户必须在各种授权后，才能完成自己想完成的功能。
+
+修改用户： alter user username identified by password account unlock;
+删除用户： drop user username [cascade];
+
+
+
+权限管理： 分为系统权限和对象权限。系统权限针对数据库进行操作的能力，通常由管理员负责授权；对象权限针对数据库中表进行操作的能力，通常由表的所有者进行授权。
+
+系统权限： create table,create view,create user,create any table,drop table, create session,,,
+
+对象权限： select,insert,update,delete,execute
+
+系统权限的授予和回收(管理员操作）：
+grant 系统权限名1,,,,to 用户名1,,,[with admin option];
+revoke 系统权限名1,,,,from 用户名1,,,;
+
+给新用户zhao创建会话的权限： 
+grant create session to zhao;
+grant create session,create table,unlimited tablespace to zhao;
+grant create session,create table,unlimited tablespace to zhao with admin option; --with admin option: 实现级联授权,一定要少用。 
+
+sys zhao--wang
+
+revoke create session from zhao;
+注意： 系统权限的回收不具有级联性。
+
+对象权限的授权和回收（对象的所有者操作）
+grant 对象权限名 on 对象名 to 用户名 [with grant option];
+revoke 对象权限名 on 对象名 from 用户名 ;
+
+让zhao能够查询emp表的数据。
+conn scott/tiger
+grant select on emp to zhao;
+conn zhao/oracle
+select * from scott.emp;
+
+scott  zhao  wang
+
+revoke select on emp from zhao; 
+注意： 对象权限的回收具有级联性。
+
+角色： 提升权限管理的效率。
+
+10.26内容：
+PL/SQL程序设计：是对SQL的一种扩展。用数据库自己的方式处理数据。
+
+程序组成： 块。
+块包含3个组成部分： 
+
+声明部分---declare: 变量、常量、游标、数据类型等的声明。
+执行部分-- begin: 程序的主要功能的实现。
+异常处理部分--exception: 处理程序中可能存在的错误。
+
+declare --可选部分
+begin 
+exception --可选部分
+end;
+
+begin 
+....
+end;
+
+从hello world讲起：
+ 
+begin 
+  dbms_output.put_line('hello world');
+end;
+/
+
+declare 
+  v_string varchar2(20);
+begin 
+  v_string:='hello world';
+  dbms_output.put_line(v_string);
+end;
+/
+
+需要开启屏幕打印： set serveroutput on
+
+哪些SQL命令可以出现在PL/SQL块中？DML命令可以直接使用；DDL命令不可以用；select命令由select from 的形式以select into from的形式出现。
+
+
+2、变量
+
+变量声明：  变量名 [constant] 数据类型 [:=初值|default 默认值];
+
+变量名命名规则： 字母、数字、下划线组成，首字符通常为字母，最长不超过30个字符。
+
+数据类型： number,char,varchar2,date,boolean(布尔型，true,false)
+
+(1)普通变量的声明，通常建议以v_开头。
+v_name, v_id  v_gender
+declare 
+  v_string varchar2(20);
+begin 
+  v_string:='hello world';
+  dbms_output.put_line(v_string);
+end;
+
+写一个PL/SQL程序，输出30号部门的部门名。
+select dname from dept where deptno=30;
+
+declare 
+  v_dname varchar2(20);
+begin 
+  select dname into v_dname from dept where deptno=30;
+  dbms_output.put_line('30号部门的部门名称：'||v_dname);
+end;
+/ 
+
+(2)声明一个变量与已有变量或者表中的某个列数据类型保持一致。%type
+
+变量名 表名.列名%type;
+
+v_ename emp.ename%type;
+
+declare 
+  v_dname dept.dname%type;
+begin 
+  select dname into v_dname from dept where deptno=30;
+  dbms_output.put_line('30号部门的部门名称：'||v_dname);
+end;
+/ 
+
+写一个PL/SQL程序，输出30号部门的部门信息。
+select * from dept where deptno=30;
+
+declare 
+  v_deptno dept.deptno%type;
+  v_dname  dept.dname%type;
+  v_loc    dept.loc%type;
+begin 
+  select deptno,dname,loc into v_deptno,v_dname,v_loc from dept where deptno=30;
+  dbms_output.put_line('---30号部门信息---');
+  dbms_output.put_line('部门号：'||v_deptno);
+  dbms_output.put_line('部门名称：'||v_dname);
+  dbms_output.put_line('部门所在地：')||v_loc);
+end;
+
+declare 
+  rec_dept dept%rowtype;
+begin 
+ select * into rec_dept from dept where deptno=30;
+  dbms_output.put_line('---30号部门信息---');
+  dbms_output.put_line('部门号：'||rec_dept.deptno);
+  dbms_output.put_line('部门名称：'||rec_dept.dname);
+  dbms_output.put_line('部门所在地：')||rec_dept.loc);
+end;
+(3)声明一个记录变量，与已有表的结构相同。建议以rec_开头。
+
+记录变量名 表名%rowtype;
+
+rec_emp emp%rowtype;
+
+10.27内容：
+
+(1)v_avgsal emp.avg(sal)%type;  v_avgsal emp.sal%type;
+(2)v_emp emp%rowtype;  
+(3)rec_dept dept%rowtype;   rec_dept(deptno,dname,loc)
+select * into rec_dept from (select dept.*,rownum rn from dept)s;
+select s.deptno,s.dname.s.loc into rec_dept
+
+v_sal dept.sal%type;
+
+流程控制结构：
+
+顺序结构
+选择结构（分支结构）
+（1）if 语句
+if 条件 then 分支; end if;
+if 条件 then 分支1; else 分支2; end if;
+if 条件1 then 分支1 elsif 条件2 then 分支2;..... else 分支n; end if;
+注意： if end if;一定要成对出现。elsif的写法
+
+查询7499员工的工资，若工资超过2000，显示高工资，1000到2000之间，显示一般工资，否则显示低工资。
+
+select sal from emp where empno=7499;
+
+declare 
+  v_sal emp.sal%type;
+begin 
+  select sal into v_sal from emp where empno=7499;
+  if v_sal>2000 then 
+     dbms_output.put_line('高工资');
+  elsif v_sal between 1000 and 2000 then 
+     dbms_output.put_line('一般工资');
+  else 
+     dbms_output.put_line('低工资');
+  end if;
+end;
+/
+(2)case语句
+简单case
+case 表达式 when value1 then 分支1;
+            when value2 then 分支2;
+            ......
+            else 分支n;
+end case;
+
+搜索case
+
+case when 条件1 then 分支1;
+     when 条件2 then 分支2;
+     ......
+     else 分支n;
+end case;
+
+declare 
+  v_sal emp.sal%type;
+begin 
+  select sal into v_sal from emp where empno=7499;
+  case
+  when v_sal>2000 then 
+     dbms_output.put_line('高工资');
+  when v_sal between 1000 and 2000 then 
+     dbms_output.put_line('一般工资');
+  else 
+     dbms_output.put_line('低工资');
+  end case;
+end;
+
+
+循环结构
+
+简单循环
+loop
+  循环体;
+  exit when 循环结束条件;
+end loop;
+
+计算1+2+...+100的值。
+declare 
+   v_i number(3):=1;
+   v_sum number(4):=0;
+begin 
+   loop 
+      v_sum:=v_sum+v_i;
+      v_i:=v_i+1;
+      exit when v_i>100;
+   end loop;
+   dbms_output.put_line('1+2+...+100='||v_sum);
+end;
+while循环
+
+while 条件
+Loop
+  循环体;
+end loop;
+
+declare 
+   v_i number(3):=2;
+   v_sum number(4):=0;
+begin
+    while v_i<101
+   loop
+      v_sum:=v_sum+v_i;
+      v_i:=v_i+2;
+   end loop;
+   dbms_output.put_line('1+2+...+100='||v_sum);
+end;
+
+for 循环
+
+for 循环控制变量 in [reverse] 初值..终值
+loop
+   循环体;
+end loop;
+
+注意：循环控制变量不需要事先声明，该变量的值不能在循环体内部改变。主要作用就是用来控制循环次数。
+
+
+declare 
+   v_sum number(4):=0;
+begin
+   for v_i in 1..100
+   loop
+      v_sum:=v_sum+v_i;
+   end loop;
+   dbms_output.put_line('1+2+...+100='||v_sum);
+end;
+
+计算100以内所有偶数的和。
+
+declare 
+   v_j number:=2;
+   v_sum number(4):=0;
+begin
+   for v_i in 1..50
+   loop
+      v_sum:=v_sum+v_j;
+      v_j:=v_j+2;
+   end loop;
+   dbms_output.put_line('1+2+...+100='||v_sum);
+end;
+
+11.2内容：
+
+如何快速创建一个有百万条记录的测试表。
+
+create table test
+(id number primary key,
+ name varchar2(20));
+
+begin 
+  for v_i in 1..1000000
+  loop
+     insert into test values(v_i,v_i||'oracle');
+  end loop;
+  commit;
+end;
+
+游标：本质就是一个内存块，用于临时存储查询结果。引入原因： select into from形式只能用于查询的返回值是1行的情形，但往往查询的结果是多于1行，用select into from解决不了，因此引入游标这个概念。
+
+分类： 隐式游标和显式游标
+
+隐式游标： 在pl/sql块中，执行select into from、DML语句时，系统自动生成的游标。隐式游标的游标名为sql.
+
+隐式游标的属性： 
+%isopen : DML语句执行过程中为真，结束为假。
+%found ：select into from, DML语句执行成功为真，否则为假。
+%notfound： 执行失败为真，成功为假。
+%rowcount： DML语句影响的行数。
+
+游标属性的用法： 游标名%属性名
+
+更新一条员工工资信息，利用隐式游标判断更新是否成功。
+
+begin 
+   update emp set sal=2000 where empno=1234;
+   if sql%found then 
+      dbms_output.put_line('更新成功');
+      commit;
+    else 
+      dbms_output.put_line('更新失败');
+      rollback;
+   end if;
+end;
+
+显式游标： 用户自定义的游标。通常包含四个步骤：
+
+声明游标
+ declare部分声明： cursor cursor_name[(参数 数据类型,,,)] is select;
+
+打开游标
+ open cursor_name; (此时执行游标对应的子查询，并把查询结果读入内存区域)
+
+提取数据
+  fetch cursor_name into 变量名1,,,;
+
+关闭游标
+  close cursor_name; 释放所占资源。
+
+查询7499员工的姓名和参加工作时间。
+select ename,hiredate from emp where empno=7499;
+
+declare 
+   cursor cur1 is select ename,hiredate from emp where empno=7499;
+   v_ename emp.ename%type;
+   v_hiredate emp.hiredate%type;
+begin 
+   open cur1;
+   fetch cur1 into v_ename,v_hiredate;
+   dbms_output.put_line(v_ename||'  '||v_hiredate);
+   close cur1;
+end;
+
+对上边的代码做进一步优化：
+declare 
+   cursor cur1 is select ename,hiredate from emp where empno=7499;
+   rec_cur1 cur1%rowtype;
+begin 
+   open cur1;
+   fetch cur1 into rec_cur1;
+   dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+   close cur1;
+end;
+
+进一步修改上边代码：去掉where子句。 
+declare 
+   cursor cur1 is select ename,hiredate from emp;
+   rec_cur1 cur1%rowtype;
+begin 
+   open cur1;
+   loop
+   fetch cur1 into rec_cur1;
+   exit when cur1%notfound;
+   dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+   end loop;
+   close cur1;
+end;
+
+游标中提取成功或者提取失败如何表示？ 需要用游标的四个属性
+
+%isopen: 游标打开为真，未打开为假。
+%found： 提取成功为真，失败为假。
+%notfound： 提取失败为真，成功为假。
+%rowcount：提取的行数。
+
+改成while循环： 
+
+declare 
+   cursor cur1 is select ename,hiredate from emp;
+   rec_cur1 cur1%rowtype;
+begin 
+   open cur1;
+   fetch cur1 into rec_cur1;
+   while cur1%found
+   loop
+    dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+    fetch cur1 into rec_cur1;
+   end loop;
+   close cur1;
+end;
+
+for循环：使用for循环处理游标数据时，系统自动完成打开、提取和关闭操作。
+
+declare 
+   cursor cur1 is select ename,hiredate from emp;
+begin 
+   for rec_cur1 in cur1
+   loop
+     dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+   end loop;
+end;
+
+begin 
+   for rec_cur1 in (select ename,hiredate from emp)
+   loop
+     dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+   end loop;
+end;
+
+带有参数的游标：
+
+输出特定部门的员工信息
+
+选择1： 用普通变量
+declare 
+   v_deptno dept.deptno%type;
+   cursor cur1 is select ename,hiredate from emp where deptno=v_deptno;
+   rec_cur1 cur1%rowtype;
+begin 
+   v_deptno:=30;
+   open cur1;
+   fetch cur1 into rec_cur1;
+   while cur1%found
+   loop
+    dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+    fetch cur1 into rec_cur1;
+   end loop;
+   close cur1;
+end;
+
+选择2： 带有参数的游标
+declare 
+   cursor cur1(v_deptno number) is select ename,hiredate from emp where deptno=v_deptno;
+   rec_cur1 cur1%rowtype;
+begin 
+   open cur1(30);
+   fetch cur1 into rec_cur1;
+   while cur1%found
+   loop
+    dbms_output.put_line(rec_cur1.ename||'  '||rec_cur1.hiredate);
+    fetch cur1 into rec_cur1;
+   end loop;
+   close cur1;
+end;
+
+
+

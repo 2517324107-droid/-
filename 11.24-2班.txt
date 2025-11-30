@@ -1,0 +1,116 @@
+11.24内容：
+
+触发器：在满足特定事件时自动执行的一种数据库自动处理机制。触发器可以用来实现一些复杂的完整性需求，实现同步备份等。
+
+特定事件的分类： DDL事件，DML事件，数据库事件（关闭数据库，启动数据库，服务失效等等）
+触发器的分类：  DML触发器（作用于表），替代触发器（作用于视图），DDL触发器（作用于模式），数据库事件触发器（作用于数据库）。
+
+DML触发器： 在表上执行insert,update,delete等操作时自动触发。
+
+几个说明：
+（1）3个谓词，用来判断当前执行的是哪个DML操作。inserting,updating,deleting
+ (2) 2个伪记录。在行级触发器中，用:old和:new分别获得数据更新前后的值，当其出现在when条件中时，要省略冒号。:new.列名   :new.ename
+insert: :new
+update: :old,:new
+delete: :old
+(3) 在触发器中，不能直接或者间接使用事务处理语句(commit,rollback)
+
+创建DML触发器： 创建时要思考问题： 触发时间(before|after)、触发事件(insert,update,delete)、触发对象(表）、触发级别（行级触发器和语句级触发器）
+
+语法： 
+
+create or replace trigger trigger_name
+before|after
+insert or update or delete
+on tablename
+[for each row]
+[when 条件]
+declare 
+    声明部分;
+begin 
+   主体部分;
+end;
+
+举例： 限定修改员工的工资的幅度不能超过300. （修改幅度： :new.sal-:old.sal）
+create or replace trigger tri1
+before 
+update of sal
+on emp 
+for each row
+begin 
+   if abs(:new.sal-:old.sal)>300 then 
+     raise_application_error(-20003,'工资修改幅度不能超过300'); 
+  end if;
+end;
+/
+
+7788: 2000   
+update emp set sal=2200 where empno=7788;  --会触发tri1
+update emp set sal=2600 where empno=7788;  --会触发tri1
+进一步思考： 
+update emp set set comm=800 where empno=7788;  这个语句会不会满足tri1的触发条件？满足
+
+create or replace trigger tri2
+before 
+update of sal
+on emp 
+for each row
+when (abs(new.sal-old.sal)>300)
+begin 
+      raise_application_error(-20003,'工资修改幅度不能超过300'); 
+end;
+/
+
+7788: 2000   
+update emp set sal=2200 where empno=7788;  --不会触发tri2
+update emp set sal=2600 where empno=7788;  --会触发tri2
+
+综上举例，tri1和tri2的触发时机不一样，tri2的触发次数更少。应该尽量精细化触发事件（update of 列名,,,）
+
+思考： update dept set deptno=11 where deptno=10; 能不能成功？由于存在外键约束，这个操作不成功。
+
+用触发器实现数据的级联更新。
+
+create or replace trigger tri2
+after
+update of deptno
+on dept
+for each row
+begin 
+    update emp set deptno=:new.deptno where deptno:=:old.deptno;
+end;
+/
+当创建完tri2后，再去执行 update dept set deptno=11 where deptno=10; 即可成功.
+
+利用触发器实现dept表的同步备份。
+create table dept_bak as select * from dept;
+
+create or replace trigger tri3
+after 
+insert or update or delete
+on dept
+for each row
+begin 
+    if inserting then 
+       insert into dept_bak values(:new.deptno,:new.dname,:new.loc);
+   elsif updating then 
+       update dept_bak set deptno=:new.deptno,dname=:new.dname,loc=:new.loc where deptno=:old.deptno;
+   else
+       delete from dept_bak where deptno=:old.deptno;
+   end if;
+end;
+/
+
+insert into dept(22,'aa','ddd');
+select * from dept;
+select  * from dept_bak;
+
+
+
+
+
+
+
+
+
+
